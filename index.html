@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mini FIFA — Browser Edition</title>
+<title>LEGACY XI — Browser Edition</title>
 <style>
   * { box-sizing:border-box; }
   body { margin:0; background:#101923; color:#fff; font-family:system-ui,Arial,sans-serif; overflow:hidden; }
@@ -20,10 +20,11 @@
   button { background:#44e18a; border:0; border-radius:12px; padding:14px 26px; font-size:18px; font-weight:900; cursor:pointer; color:#062313; }
   canvas { display:block; }
   #mobile { display:none; position:absolute; bottom:70px; width:100%; justify-content:space-between; padding:0 18px; z-index:6; pointer-events:none; }
-  .pad { display:grid; grid-template-columns:repeat(3,48px); grid-template-rows:repeat(3,48px); gap:5px; pointer-events:auto; }
-  .pad button, #actions button { padding:0; font-size:20px; background:#ffffffbb; color:#102030; touch-action:none; }
+  #joystick { width:142px; height:142px; border-radius:50%; background:#ffffff35; border:2px solid #ffffff80; position:relative; pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #stick { position:absolute; width:58px; height:58px; border-radius:50%; left:40px; top:40px; background:#ffffffd9; border:3px solid #d7e5ef; box-shadow:0 3px 12px #0006; pointer-events:none; }
+  #mobile button { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   #actions { display:flex; gap:8px; align-items:end; pointer-events:auto; }
-  #actions button { width:60px;height:60px;border-radius:50%;font-size:14px;font-weight:900; }
+  #actions button { width:60px;height:60px;border-radius:50%;font-size:13px;font-weight:900; padding:0; background:#ffffffdd; color:#102030; touch-action:none; }
   @media (pointer:coarse) { #mobile { display:flex; } #help { bottom:8px; font-size:11px; } }
 </style>
 </head>
@@ -31,20 +32,16 @@
 <div id="hud"><span>BLUE</span><span id="score">0 — 0</span><span>RED</span><span id="clock">90</span></div>
 <div id="help">WASD / Pfeile: bewegen · SHIFT: sprinten · SPACE: schießen · E: kurzer Pass · R: Match neu starten</div>
 <div id="mobile">
-  <div class="pad">
-    <span></span><button data-key="ArrowUp">▲</button><span></span>
-    <button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button>
-    <span></span><span></span><span></span>
-  </div>
+  <div id="joystick" aria-label="Bewegungssteuerung"><div id="stick"></div></div>
   <div id="actions"><button data-key="Shift">SPRINT</button><button data-key="e">PASS</button><button data-key=" ">SCHUSS</button></div>
 </div>
-<div id="overlay"><div id="panel"><h1>MINI FIFA</h1><p>Dein eigenes kleines Fußballspiel.<br>Du spielst Blau gegen die roten KI-Gegner.</p><button id="start">ANPFIFF ⚽</button><p style="font-size:12px">Tipp: Mit WASD bewegen, mit SPACE schießen.</p></div></div>
+<div id="overlay"><div id="panel"><h1>LEGACY XI</h1><p>Dein eigenes kleines Fußballspiel.<br>Du spielst Blau gegen die roten KI-Gegner.</p><button id="start">ANPFIFF ⚽</button><p style="font-size:12px">Tipp: Mit WASD bewegen, mit SPACE schießen.</p></div></div>
 <canvas id="game"></canvas>
 <script>
 (() => {
 const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
 const scoreEl=document.getElementById('score'), clockEl=document.getElementById('clock'), overlay=document.getElementById('overlay');
-let W,H,scale,started=false,ended=false,remaining=90,last=0,blueScore=0,redScore=0,keys={};
+let W,H,scale,started=false,ended=false,remaining=90,last=0,blueScore=0,redScore=0,keys={},joy={x:0,y:0,active:false};
 const field={x:0,y:0,w:0,h:0};
 const player=(x,y,team,user=false)=>({x,y,vx:0,vy:0,r:13,team,user,stun:0});
 let blue=[],red=[],ball={x:0,y:0,vx:0,vy:0,r:7};
@@ -62,7 +59,7 @@ function update(dt){
  remaining-=dt;if(remaining<=0){remaining=0;ended=true;overlay.style.display='flex';document.getElementById('panel').innerHTML=`<h1>ABPFIFF</h1><p style="font-size:28px;font-weight:900">${blueScore} — ${redScore}</p><p>${blueScore>redScore?'Blau gewinnt! 🏆':redScore>blueScore?'Rot gewinnt!':'Unentschieden!'}</p><button onclick="location.reload()">REMATCH</button>`;}
  clockEl.textContent=Math.ceil(remaining);
  const p=blue[0], speed=keys.Shift?300:220;
- let dx=0,dy=0;if(keys.w||keys.W||keys.ArrowUp)dy--;if(keys.s||keys.S||keys.ArrowDown)dy++;if(keys.a||keys.A||keys.ArrowLeft)dx--;if(keys.d||keys.D||keys.ArrowRight)dx++;
+ let dx=joy.active?joy.x:0,dy=joy.active?joy.y:0;if(!joy.active){if(keys.w||keys.W||keys.ArrowUp)dy--;if(keys.s||keys.S||keys.ArrowDown)dy++;if(keys.a||keys.A||keys.ArrowLeft)dx--;if(keys.d||keys.D||keys.ArrowRight)dx++;}
  const mag=Math.hypot(dx,dy)||1;p.vx+=dx/mag*speed*dt*5;p.vy+=dy/mag*speed*dt*5;
  blue.slice(1).forEach((q,i)=>{let tx=field.x+field.w*(.14+i*.07),ty=field.y+field.h*(i%2?.72:.28);q.vx+=(tx-q.x)*dt*.7;q.vy+=(ty-q.y)*dt*.7;});
  red.forEach((q,i)=>{let target=(i===0||dist(q,ball)<field.w*.25)?ball:{x:field.x+field.w*.68,y:field.y+field.h*(i%2?.72:.28)};let d=dist(q,target)||1;q.vx+=(target.x-q.x)/d*110*dt*3;q.vy+=(target.y-q.y)/d*110*dt*3;});
@@ -92,7 +89,19 @@ function draw(){
 function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop);}
 addEventListener('keydown',e=>{keys[e.key]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();if(e.key===' ')shoot();if(e.key==='e'||e.key==='E')shoot(true);if(e.key==='r'||e.key==='R')start();});
 addEventListener('keyup',e=>keys[e.key]=false);
-document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(k===' ')shoot();if(k==='e')shoot(true);});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+document.querySelectorAll('[data-key]').forEach(b=>{
+ let k=b.dataset.key;
+ const press=e=>{e.preventDefault(); if(b.setPointerCapture && e.pointerId!==undefined){try{b.setPointerCapture(e.pointerId)}catch(_){}} keys[k]=true; if(k===' ')shoot(); if(k==='e')shoot(true);};
+ const release=e=>{if(e)e.preventDefault(); keys[k]=false;};
+ b.addEventListener('pointerdown',press); b.addEventListener('pointerup',release); b.addEventListener('pointercancel',release); b.addEventListener('lostpointercapture',release);
+ b.addEventListener('touchstart',press,{passive:false}); b.addEventListener('touchend',release,{passive:false}); b.addEventListener('touchcancel',release,{passive:false});
+});
+const joyBase=document.getElementById('joystick'), stick=document.getElementById('stick');
+function setJoy(e){const r=joyBase.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=42,d=Math.hypot(dx,dy)||1;if(d>max){dx=dx/d*max;dy=dy/d*max;}joy.x=dx/max;joy.y=dy/max;joy.active=true;stick.style.transform=`translate(${dx}px, ${dy}px)`;}
+function releaseJoy(){joy.x=0;joy.y=0;joy.active=false;stick.style.transform='translate(0,0)';}
+joyBase.addEventListener('pointerdown',e=>{e.preventDefault();joyBase.setPointerCapture(e.pointerId);setJoy(e);});
+joyBase.addEventListener('pointermove',e=>{if(joy.active){e.preventDefault();setJoy(e);}});
+joyBase.addEventListener('pointerup',releaseJoy);joyBase.addEventListener('pointercancel',releaseJoy);joyBase.addEventListener('lostpointercapture',releaseJoy);
 addEventListener('resize',resize);resize();resetPositions();requestAnimationFrame(loop);
 })();
 </script>
